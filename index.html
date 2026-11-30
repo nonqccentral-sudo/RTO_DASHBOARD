@@ -1042,7 +1042,7 @@ function chPg(d){PG=Math.max(1,Math.min(TOTAL_PGS,PG+d));loadOrders();}
 function afterOrdersCity(){
   const _cc=(SUM&&SUM.homepageCards||[]).find(c=>c.city===SCITY);const _sk=SUM&&SUM.kpi;
   const ap=_sk?(_sk.actionPending||0):ORDERS.filter(o=>o.actionPending).length;
-  const lossT=(_sk&&_sk.lossTotal)||0;const lossS=(_sk&&_sk.inhouseLoss)||0;
+  const lossT=(_cc&&_cc.lossTotal!=null?_cc.lossTotal:(_sk&&_sk.lossTotal))||0;const lossS=(_cc&&_cc.inhouseLoss!=null?_cc.inhouseLoss:(_sk&&_sk.inhouseLoss))||0;
   const pend02=(_sk&&_sk.pending)||(_cc&&(_cc.pending02||_cc.pending))||ORDERS.filter(o=>o.isPending&&o.actionPending).length;
   const pendMore2=(_sk&&((_sk.moreThan2||0)+(_sk.highAgeing||0)))||(_cc&&((_cc.midAgeing35||0)+(_cc.highAgeing6||0)))||ORDERS.filter(o=>!o.isPending&&o.actionPending).length;
   const ha=(_sk&&_sk.highAgeing)||(_cc&&(_cc.highAgeing6||_cc.highAgeing))||ORDERS.filter(o=>o.isHighAgeing&&o.actionPending).length;
@@ -1457,7 +1457,7 @@ async function handleUpload(inp){
     $('usave-btn').style.display='none';
     return;
   }
-  const VCHUNK=100; // validate 100 rows per GAS call — well within 6-min limit
+  const VCHUNK=500; // V2-24: validate up to 500 rows per GAS call — cache-hit path is fast enough
   const vChunks=[];
   for(let i=0;i<pendingData.length;i+=VCHUNK)vChunks.push(pendingData.slice(i,i+VCHUNK));
   const allSrvRows=[];
@@ -1580,10 +1580,10 @@ async function saveUploadChanges(){
   const allResults=[];
 
   // ── Chunked save with non-blocking progress chip ─────────────────
-  // CHUNK=50: V2-23 batch writes are fast enough — 50 orders ≈ 30-40s per chunk.
-  // Uses floating chip instead of full-screen overlay so dashboard stays usable.
+  // V2-24: CHUNK=200 — full-matrix write (backend) makes large batches fast.
+  // 200 orders: 2 sheet reads + 1 full setValues ≈ 25-35s, well within 180s.
   // Cache bust only on the final chunk.
-  const CHUNK=50; // 50 orders × batch writes — well within 180s
+  const CHUNK=200; // 200 orders per GAS call with smart full-matrix write
   const FETCH_TIMEOUT=180000;
   const chunks=[];
   for(let i=0;i<allChanges.length;i+=CHUNK)chunks.push(allChanges.slice(i,i+CHUNK));
@@ -1697,17 +1697,57 @@ function downloadMismatchedOrders(){
   const BAD_TYPES=new Set(['mismatch_action','mismatch_update','invalid_action','server_error']);
   const mismatches=_uplBatch.results.filter(r=>!r.valid&&BAD_TYPES.has(r.errorType));
   if(!mismatches.length){toast('No mismatched orders found','amber');return;}
-  // Build XLSX from ONLY the mismatched uploaded rows — not the full sheet
   const origMap=_uplBatch._origMap||new Map();
-  const hdr=['Order ID','Uploaded Action','Uploaded Update','Error Type','Error Detail'];
+  // V2-24: full order data — same columns as city download, plus Uploaded Action/Update + Error detail at end
+  const hdr=[
+    'Order ID','Cancelled Date','Rider Details','GMV',
+    'Vendor City','Customer City','Service Flag','Store Type',
+    'Vendor Delivery Code','Customer Pin Code','Store Code',
+    'Cancellation Stage','Partner','Financial BU','Delivery Partner Code',
+    'SRN Status','CN Number','Reference Number',
+    'Current Action','Current Update','Email Subject Line',
+    'Shipment Received Date','CN Received Date',
+    'Latest MDQ','2nd Last MDQ',
+    'Ageing Days','Ageing Bracket',
+    'City (Mapped)',
+    'Uploaded Action','Uploaded Update',
+    'Error Type','Error Detail'
+  ];
   const rows=mismatches.map(r=>{
     const orig=origMap.get(r.orderId)||{};
-    return[r.orderId,orig.action||'',orig.update||'',r.errorType||'',r.error||''];
+    const s=r.orderSnap||{};
+    return[
+      r.orderId,
+      s.cancelledDate||'', s.riderDetails||'', s.gmv||0,
+      s.vendorCity||'', s.customerCity||'', s.serviceFlag||'', s.storeType||'',
+      s.vendorCode||'', s.customerPincode||'', s.storeCode||'',
+      s.cancellationStage||'', s.partner||'', s.financialBU||'', s.deliveryPartnerCode||'',
+      s.srnStatus||'', s.cnNumber||'', s.referenceNumber||'',
+      s.currentAction||'', s.currentUpdate||'', s.emailSubjectLine||'',
+      s.shipmentRecvDate||'', s.cnReceivedDate||'',
+      s.lastMDQ||'', s.secondLastMDQ||'',
+      s.ageingDays||'', s.ageingBracket||'',
+      s.city||'',
+      orig.action||'', orig.update||'',
+      r.errorType||'', r.error||''
+    ];
   });
   const wb=XLSX.utils.book_new();
   const ws=XLSX.utils.aoa_to_sheet([hdr,...rows]);
-  // Column widths
-  ws['!cols']=[{wch:22},{wch:30},{wch:25},{wch:20},{wch:60}];
+  ws['!cols']=[
+    {wch:22},{wch:14},{wch:20},{wch:10},
+    {wch:14},{wch:14},{wch:14},{wch:14},
+    {wch:14},{wch:12},{wch:14},
+    {wch:16},{wch:12},{wch:12},{wch:16},
+    {wch:12},{wch:16},{wch:16},
+    {wch:28},{wch:28},{wch:30},
+    {wch:16},{wch:16},
+    {wch:14},{wch:14},
+    {wch:12},{wch:14},
+    {wch:14},
+    {wch:28},{wch:28},
+    {wch:18},{wch:60}
+  ];
   XLSX.utils.book_append_sheet(wb,ws,'Mismatched Orders');
   XLSX.writeFile(wb,'mismatched_orders_'+new Date().toISOString().slice(0,10)+'.xlsx');
   toast(mismatches.length+' mismatched rows downloaded','green');
