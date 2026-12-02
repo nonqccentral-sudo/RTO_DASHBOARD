@@ -7,9 +7,9 @@
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
 <title>RTO Operations Dashboard</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
 <style>
 :root{
   --bg:#F1F4F9;--surface:#fff;--surf2:#F5F7FA;--surf3:#E8ECF2;
@@ -82,6 +82,22 @@ body{font-family:var(--font);background:var(--bg);color:var(--t1);font-size:14px
 .ov-msg{font-size:14px;color:var(--t2);font-weight:600;letter-spacing:.1px;}
 .ov-sub{font-size:11px;color:var(--t3);margin-top:-10px;}
 @keyframes spin{to{transform:rotate(360deg)}}
+/* Background upload pill — stays bottom-right, dashboard usable */
+#bg-upload{position:fixed;bottom:24px;right:24px;z-index:8500;display:flex;align-items:center;gap:10px;background:#0F172A;color:#fff;border-radius:12px;padding:12px 18px;box-shadow:0 8px 32px rgba(0,0,0,.35);font-size:13px;font-weight:600;transition:opacity .3s;}
+#bg-upload.hide{display:none;}
+#bg-upload .bg-ring{width:18px;height:18px;border:2px solid rgba(255,255,255,.25);border-top-color:#60A5FA;border-radius:50%;animation:spin .75s linear infinite;flex-shrink:0;}
+#bg-upload .bg-txt{display:flex;flex-direction:column;gap:1px;}
+#bg-upload .bg-sub{font-size:10px;color:rgba(255,255,255,.5);font-weight:400;}
+/* CN Closure result modal */
+#cn-result-modal .cr-row{display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid var(--border);}
+#cn-result-modal .cr-row:last-child{border-bottom:none;}
+#cn-result-modal .cr-icon{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;}
+#cn-result-modal .cr-info{flex:1;min-width:0;}
+#cn-result-modal .cr-label{font-size:12px;color:var(--t2);font-weight:600;margin-bottom:2px;}
+#cn-result-modal .cr-val{font-size:22px;font-weight:900;line-height:1;}
+#cn-result-modal .cr-sub{font-size:11px;color:var(--t3);margin-top:3px;}
+#cn-result-modal .cr-dl{display:inline-flex;align-items:center;gap:5px;margin-top:8px;padding:5px 12px;border-radius:6px;background:var(--surf2);border:1px solid var(--border);font-size:11px;font-weight:700;color:var(--t2);cursor:pointer;transition:background .15s;}
+#cn-result-modal .cr-dl:hover{background:var(--surf3);}
 #filter-spinner{display:none;align-items:center;gap:6px;font-size:11px;color:var(--blue);font-weight:600;}
 #filter-spinner.vis{display:flex;}
 .fspin{width:14px;height:14px;border:2px solid #BFDBFE;border-top-color:var(--blue);border-radius:50%;animation:spin .6s linear infinite;}
@@ -458,6 +474,21 @@ td{padding:12px 14px;color:var(--t1);vertical-align:middle;white-space:nowrap;}
     <div class="mbody" id="hist-body"></div>
   </div>
 </div>
+<!-- CN Closure Upload Result Modal -->
+<div class="mbg hide" id="cn-result-modal" onclick="if(event.target===this)$('cn-result-modal').classList.add('hide')">
+  <div class="modal" style="max-width:480px">
+    <div class="mhdr"><h2 id="cn-result-title">Upload Complete</h2><button class="mclose" onclick="$('cn-result-modal').classList.add('hide')">&#10005;</button></div>
+    <div class="mbody" style="padding:16px 22px;" id="cn-result-body"></div>
+    <div style="padding:12px 22px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px;">
+      <a id="cn-result-sheet-link" href="#" target="_blank" style="padding:8px 16px;border-radius:7px;background:var(--surf2);border:1px solid var(--border);font-size:12px;font-weight:700;color:var(--t2);text-decoration:none;display:none;">&#128279; Open Archive Sheet</a>
+      <button onclick="$('cn-result-modal').classList.add('hide')" style="padding:8px 18px;border-radius:7px;background:var(--blue);color:#fff;border:none;font-size:13px;font-weight:700;cursor:pointer;">Done</button>
+    </div>
+  </div>
+</div>
+<div id="bg-upload" class="hide">
+  <div class="bg-ring"></div>
+  <div class="bg-txt"><span id="bg-upload-msg">Uploading…</span><span class="bg-sub" id="bg-upload-sub"></span></div>
+</div>
 <div id="ov" class="hide">
   <div class="ov-card">
     <div class="ov-ring"></div>
@@ -550,6 +581,7 @@ td{padding:12px 14px;color:var(--t1);vertical-align:middle;white-space:nowrap;}
     <button class="dlb" id="move-resolved-btn" onclick="moveResolvedOrders('srn')" style="background:#F0FDF4;border-color:#86EFAC;color:#166534;display:none;" title="Archive SRN-Completed orders to ORDERS_BACKUP_RTO">&#8594; Archive Orders</button>
     <button class="dlb dlb-flt" id="dlbflt" onclick="triggerDl('filtered')" disabled>&#9660; Filtered</button>
     <button class="dlb dlb-loss" onclick="triggerDl('loss')">&#11015; Loss Report</button>
+    <button class="dlb" id="report-btn" onclick="generateReport()" style="background:var(--purplel);border-color:#D8B4FE;color:var(--purple);">&#128202; Generate Report</button>
     <div style="margin-left:auto;display:flex;gap:8px;align-items:center;">
       <button class="fbtn btn-rst" onclick="rstF()">&#10005; Reset</button>
       <button class="fbtn btn-ref" id="btn-ref" onclick="fref()">
@@ -572,6 +604,7 @@ td{padding:12px 14px;color:var(--t1);vertical-align:middle;white-space:nowrap;}
     <div class="fdiv"></div>
     <div id="filter-spinner"><div class="fspin"></div>Loading&hellip;</div>
     <button class="fbtn" style="background:var(--blue);border-color:var(--blue);color:#fff;" onclick="apF()">&#10003; Submit</button>
+    <button id="cn-unvalidated-btn" class="fbtn" style="display:none;background:var(--amber);border-color:var(--amber);color:#fff;" onclick="downloadUnvalidatedCN()" title="Download orders with CN Received action still in dashboard">&#11015; Unvalidated CN</button>
   </div>
   <div class="main" id="main-top">
     <div class="sec">
@@ -581,7 +614,7 @@ td{padding:12px 14px;color:var(--t1);vertical-align:middle;white-space:nowrap;}
         <div class="kpi ag"><div class="ki">&#9989;</div><div class="kl">SRN Completed</div><div class="kv" id="k-gr">&mdash;</div><div class="ks" id="k-grs">Visible 24h then removed</div></div>
         <div class="kpi pu click" onclick="openCRModal()"><div class="ki">&#128203;</div><div class="kl">Closure Remarks</div><div class="kv" id="k-cr">&mdash;</div><div class="ks" id="k-crs">Awaiting SRN closure</div><div class="kh">Click to view breakdown</div></div>
         <div class="kpi aa"><div class="ki">&#9888;</div><div class="kl">Action Pending</div><div class="kv" id="k-ap">&mdash;</div><div class="ks" id="k-aps">Needs immediate update</div></div>
-        <div class="kpi ap click" id="k-ls-card" onclick="openLossModal()"><div class="ki">&#128176;</div><div class="kl">Total Loss / Lost</div><div class="kv" id="k-ls">&mdash;</div><div class="ks" id="k-lss">Gross: &mdash;</div><div class="kh">Click to view options</div></div>
+        <div class="kpi ap click" id="k-ls-card" onclick="viewLossTrail()"><div class="ki">&#128176;</div><div class="kl">Total Loss / Lost</div><div class="kv" id="k-ls">&mdash;</div><div class="ks" id="k-lss">Gross: &mdash;</div><div class="kh">Click to view trail</div></div>
         <div class="kpi click" id="k-cr-ha-card" onclick="dlCRHighAgeing()" style="display:none;--acc:#7B1034;background:#FDF2F5;border-color:#F0C4D0;"><div class="ki" style="background:#F7D6E0;">&#9201;</div><div class="kl" style="color:#7B1034;">SRN Pending &gt;10 Days</div><div class="kv" id="k-cr-ha" style="color:#7B1034;font-weight:900;">&mdash;</div><div class="ks" id="k-cr-ha-sub" style="color:#9B3050;font-weight:700;">Needs escalation</div><div class="kh" style="color:#9B3050;">Click to download report</div></div>
       </div>
     </div>
@@ -686,6 +719,8 @@ function fmtD(d){if(!d)return '—';try{const dt=new Date(d);return dt.toLocaleD
 function toast(msg,type='green'){const t=document.createElement('div');t.className='toast';t.style.background=type==='red'?'#DC2626':type==='amber'?'#D97706':'#059669';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>{t.style.opacity='0';setTimeout(()=>t.remove(),350)},2800);}
 function showOv(msg,sub=''){$('ov-msg',msg);$('ov-sub',sub||'');$('ov').classList.remove('hide');}
 function hideOv(){$('ov').classList.add('hide');}
+function showBgUpload(msg,sub=''){$('bg-upload-msg',msg);$('bg-upload-sub',sub||'');$('bg-upload').classList.remove('hide');}
+function hideBgUpload(){$('bg-upload').classList.add('hide');}
 function showFSpin(){$('filter-spinner').classList.add('vis');}
 function hideFSpin(){$('filter-spinner').classList.remove('vis');}
 function togglePwd(id,btn){const el=$(id);el.type=el.type==='password'?'text':'password';btn.textContent=el.type==='password'?'👁':'🙈';}
@@ -735,6 +770,8 @@ function initDash(){
   if(topUpload) topUpload.style.display = canUploadRole && (ia || ra) ? '' : 'none';
   const moveResolvedBtn = $('move-resolved-btn');
   if(moveResolvedBtn) moveResolvedBtn.style.display = ia ? '' : 'none'; // Admin-only
+  const unvBtn=$('cn-unvalidated-btn');
+  if(unvBtn) unvBtn.style.display=ia?'':'none';
   const panBtn = $('dlb-pan');
   if(panBtn) panBtn.innerHTML = ra ? '&#11015; Region Dataset' : '&#11015; PAN India';
   if(USER?.isViewOnly||USER?.isGlobalViewer){$('upload-btn').style.display='none';$('sbtn').style.display='none';if(topUpload)topUpload.style.display='none';}else{$('sbtn').style.display='';}
@@ -824,12 +861,16 @@ function loadSummary(){
       else if(od){toast(od.error||'Failed to load orders','red');}
     }).catch(e=>{hideOv();toast('Load error: '+e.message,'red');});
   } else {
-    // Sequential for admin/region admin (they need summary cities list first)
-    fetch(sumEp).then(r=>r.json()).then(sd=>{
-      hideOv();if(!sd||!sd.success){toast('Failed to load summary','amber');return;}
-      SUM=sd;TRD=sd.trend||[];
-      localStorage.setItem(LC_KEY,JSON.stringify({data:sd,ts:Date.now()}));
-      _renderSummary(sd);loadOrders();
+    // PERF: admin/RA also run parallel now — summary renders first (popFilters), orders fill in
+    Promise.all([
+      fetch(sumEp).then(r=>r.json()).catch(()=>null),
+      fetch(ordEp).then(r=>r.json()).catch(()=>null)
+    ]).then(([sd,od])=>{
+      hideOv();
+      if(sd&&sd.success){SUM=sd;TRD=sd.trend||[];localStorage.setItem(LC_KEY,JSON.stringify({data:sd,ts:Date.now()}));_renderSummary(sd);}
+      else{toast('Failed to load summary','amber');}
+      if(od&&od.success){ORDERS_LOADING=false;$('tload').style.display='none';_renderOrders(od);}
+      else if(od){toast(od.error||'Failed to load orders','red');}
     }).catch(e=>{hideOv();toast('Load error: '+e.message,'red');});
   }
 }
@@ -861,8 +902,12 @@ function rdKPI(k){
   $('k-cr',(_crPctRaw>0&&_crPctRaw<0.1?_crPctRaw.toFixed(2):_crPctRaw.toFixed(1))+'%');
   $('k-crs','('+_crN+' total) · '+(k.srnPendingCR||0)+' SRN pending · '+fmtN(k.crAmt||0));
   $('k-ap',parseFloat((_apN/_base*100).toFixed(1))+'%');$('k-aps','('+_apN+' orders) · '+fmtN(k.apAmt||0));
-  const _lossNet=(k.lossNetAmount!=null)?k.lossNetAmount:(k.lossTotal||0);const _lossRec=k.recoveredAmount||0;
-  $('k-ls',_lossNet?fmtN(_lossNet):'₹0');$('k-lss','Gross: '+fmtN(k.lossTotal||0)+(_lossRec?' · Rec: '+fmtN(_lossRec):''));
+  // lossTotal = active orders only (resolved ones already removed from sheet = this IS the net exposure)
+  const _lossGross=k.lossTotal||0;
+  const _lossCard=document.getElementById('k-ls-card');
+  if(_lossCard)_lossCard.style.display='';
+  if(_lossGross){$('k-ls',fmtN(_lossGross));$('k-lss',_lossGross+' active loss orders');}
+  else{$('k-ls','₹0');$('k-lss','No active loss orders');}
   $('gapc',_apN);
   const crHACount=k.crHighAgeing||0;const crLACount=k.crLowAgeing||0;const crWHRTTotal=crHACount+crLACount;
   const crHACard=$('k-cr-ha-card');if(crHACard)crHACard.style.display=(crWHRTTotal>0||(k.srnPendingCR||0)>0)?'':'none';
@@ -1003,13 +1048,23 @@ function apF(){
   const fKey=_filterCacheKey();
   try{const raw=localStorage.getItem(fKey);if(raw){const{data,ts}=JSON.parse(raw);if(Date.now()-ts<LC_TTL&&data&&data.success){SUM=data;TRD=data.trend||[];if(data.allActions&&data.allActions.length){ALL_ACTIONS=data.allActions;popFilters();}rdKPI(data.kpi||{});rdAgeing(data.kpi||{});rdCityCards(data.homepageCards||[]);rdChartsKPI(data.kpi||{});loadOrders();return;}}}catch(e){}
   showFSpin();showOv('Applying filters…','Recalculating KPIs');
-  const sumEp=API+'?action=getSummary&email='+encodeURIComponent(USER?.email||'')+_cq()+'&'+_fp();
-  fetch(sumEp).then(r=>r.json()).then(p=>{
-    hideFSpin();if(!p||!p.success){hideOv();toast((p&&p.error)||'Filter failed','red');return;}
-    SUM=p;TRD=p.trend||[];
-    try{localStorage.setItem(fKey,JSON.stringify({data:p,ts:Date.now()}));}catch(e){}
-    if(p.allActions&&p.allActions.length){ALL_ACTIONS=p.allActions;popFilters();}
-    rdKPI(p.kpi||{});rdAgeing(p.kpi||{});rdCityCards(p.homepageCards||[]);rdChartsKPI(p.kpi||{});loadOrders();
+  const _fq=_cq()+'&'+_fp();
+  const sumEp=API+'?action=getSummary&email='+encodeURIComponent(USER?.email||'')+_fq;
+  const ordEp=API+'?action=getOrders&email='+encodeURIComponent(USER?.email||'')+'&page=1&ps='+PAGE_SZ+_fq+(SCITY?'&pivot=1':'');
+  Promise.all([
+    fetch(sumEp).then(r=>r.json()).catch(()=>null),
+    fetch(ordEp).then(r=>r.json()).catch(()=>null)
+  ]).then(([p,od])=>{
+    hideFSpin();hideOv();
+    if(!p||!p.success){toast((p&&p.error)||'Filter failed','red');}
+    else{
+      SUM=p;TRD=p.trend||[];
+      try{localStorage.setItem(fKey,JSON.stringify({data:p,ts:Date.now()}));}catch(e){}
+      if(p.allActions&&p.allActions.length){ALL_ACTIONS=p.allActions;popFilters();}
+      rdKPI(p.kpi||{});rdAgeing(p.kpi||{});rdCityCards(p.homepageCards||[]);rdChartsKPI(p.kpi||{});
+    }
+    if(od&&od.success){ORDERS_LOADING=false;$('tload').style.display='none';_renderOrders(od);}
+    else if(od){toast(od.error||'Failed to load orders','red');}
   }).catch(e=>{hideFSpin();hideOv();toast('Filter failed: '+e.message,'red');});
 }
 function rstF(){
@@ -1091,6 +1146,7 @@ function rdRows(){
   const tb=$('tbody');tb.innerHTML='';
   if(!ORDERS.length){$('temp').style.display='block';return;}
   $('temp').style.display='none';
+  const _rows=[];
   ORDERS.forEach(o=>{
     // Check permission against each order's mapped city to avoid a global city mismatch.
     const canE=USER?.isAdmin?true:canEdit(o.city||SCITY||USER?.city||'');
@@ -1169,7 +1225,7 @@ function rdRows(){
     const emailSubjHtml='';
 
 
-    tb.insertAdjacentHTML('beforeend',`<tr class="${cl}">
+    _rows.push(`<tr class="${cl}">
       <td class="td-id">${o.orderId}${o.actionMismatch?'<br><span class="b ba" style="background:#FFF3CD;color:#856404;border-color:#FFECB5;font-size:9px">⚠ MISMATCH</span>':''}${o.actionPending&&!isChg&&!o.actionMismatch?'<br><span class="b br flash">Action Pending</span>':''}${o.isGreen?'<br><span class="b bg">✓ SRN/Closed</span>':''}</td>
       <td>${o.city||'—'}</td><td>${fmtN(o.gmv||0)}</td>
       <td><span class="b bs">${o.storeType||'—'}</span></td>
@@ -1179,6 +1235,7 @@ function rdRows(){
       <td>${actHtml}</td><td>${updHtml}${emailSubjHtml}</td>
     </tr>`);
   });
+  tb.innerHTML=_rows.join('');
 }
 
 function isRA(){return USER?.isRegionAdmin===true;}
@@ -1576,7 +1633,12 @@ async function saveUploadChanges(){
   const valid=_uplBatch.results.filter(r=>r.valid&&!r.noChange);
   if(!valid.length){toast('No changes to save','amber');return;}
   const changeMap={};valid.forEach(r=>{if(r.resolved)changeMap[r.orderId]=r.resolved;});
-  const allChanges=valid.map(r=>({orderId:r.orderId,...(r.resolved||{})}));
+  // Dedup by orderId — same order appearing twice in upload file should only save once
+  const _seenIds=new Set();
+  const allChanges=valid.reduce((acc,r)=>{
+    if(!_seenIds.has(r.orderId)){_seenIds.add(r.orderId);acc.push({orderId:r.orderId,...(r.resolved||{})});}
+    return acc;
+  },[]);
   const allResults=[];
 
   // ── Chunked save with non-blocking progress chip ─────────────────
@@ -1787,9 +1849,11 @@ function closeAP(){$('ap-modal').classList.add('hide');}
 async function openCRModal(){
   setHTML('cr-pane-1','<div class="emp"><div class="emp-i">⏳</div>Loading…</div>');
   setHTML('cr-pane-2','<div class="emp"><div class="emp-i">⏳</div>Loading…</div>');
-  // Show admin upload bar only for admins
+  // Show admin upload bar + unvalidated CN button only for admins
   const adminBar=$('cr-admin-bar');
   if(adminBar) adminBar.style.display=USER?.isAdmin?'flex':'none';
+  const unvBtn=$('cn-unvalidated-btn');
+  if(unvBtn) unvBtn.style.display=USER?.isAdmin?'':'none';
   $('cr-modal').classList.remove('hide');
   const eml=encodeURIComponent(USER?.email||'');const cq=_cq();
   const render=(rows,emptyMsg)=>{
@@ -1886,6 +1950,75 @@ async function openLossModal(){
 }
 function closeLossModal(){$('loss-modal').classList.add('hide');}
 
+async function viewLossTrail(){
+  showOv('Loading loss trail…','Fetching orders from backup sheet');
+  try{
+    const ep=API+'?action=getLossOrders&email='+encodeURIComponent(USER?.email||'')+_cq();
+    const [dMain,dRec]=await Promise.all([
+      fetch(ep).then(r=>r.json()).catch(()=>null),
+      fetch(API+'?action=getLossOrders&email='+encodeURIComponent(USER?.email||'')+'&view=recovered'+_cq()).then(r=>r.json()).catch(()=>null)
+    ]);
+    hideOv();
+    const orders=(dMain&&dMain.success?dMain.orders||[]:[]);
+    const recovered=(dRec&&dRec.success?dRec.orders||[]:[]);
+    // Merge: active loss + recovered (CN received)
+    const allOrders=[
+      ...orders.map(o=>({...o,_type:'active'})),
+      ...recovered.map(o=>({...o,_type:'cn_recd'}))
+    ];
+    const totalGMV=allOrders.reduce((s,o)=>s+(o.gmv||0),0);
+    const totalCN=recovered.reduce((s,o)=>s+(o.recoveredAmount||0),0);
+    const netExposure=orders.reduce((s,o)=>s+(o.gmv||0),0);
+    const fN=v=>v>0?'₹'+Number(v).toLocaleString('en-IN'):'—';
+    const rows=allOrders.map((o,i)=>`<tr style="background:${i%2===0?'#fff':'#f9fafb'};">
+      <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;font-weight:600;color:#1e3a5f;font-family:monospace;font-size:13px;">${o.orderId||'—'}</td>
+      <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;color:#374151;font-size:13px;">${o.city||'—'}</td>
+      <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;font-weight:600;color:#374151;text-align:right;font-size:13px;">${fN(o.gmv||0)}</td>
+      <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;text-align:right;font-size:13px;${o._type==='cn_recd'?'color:#15803d;font-weight:700;':'color:#9ca3af;'}">${o._type==='cn_recd'?fN(o.recoveredAmount||0):'—'}</td>
+      <td style="padding:10px 14px;border-bottom:1px solid #f0f0f0;text-align:center;">
+        <span style="display:inline-block;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;${o._type==='cn_recd'?'background:#dcfce7;color:#15803d;':'background:#fef2f2;color:#dc2626;'}">${o._type==='cn_recd'?'CN Received':'Active Loss'}</span>
+      </td>
+    </tr>`).join('');
+    const html=`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Loss Trail — RTO Dashboard</title>
+    <style>*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f4f6fb;color:#1e3a5f;}
+    .header{background:linear-gradient(135deg,#1e3a5f 0%,#2d5a8e 100%);color:#fff;padding:20px 32px;display:flex;align-items:center;gap:16px;}
+    .header h1{font-size:20px;font-weight:800;letter-spacing:-0.3px;}
+    .header .sub{font-size:13px;opacity:0.75;margin-top:3px;}
+    .summary{display:flex;gap:16px;padding:20px 32px;flex-wrap:wrap;}
+    .s-card{background:#fff;border-radius:12px;padding:16px 20px;min-width:160px;box-shadow:0 1px 4px rgba(0,0,0,0.07);border-left:4px solid #e5e7eb;}
+    .s-card.red{border-left-color:#dc2626;}.s-card.green{border-left-color:#15803d;}.s-card.blue{border-left-color:#1e3a5f;}
+    .s-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:#9ca3af;margin-bottom:6px;}
+    .s-val{font-size:22px;font-weight:800;color:#1e3a5f;}
+    .s-card.red .s-val{color:#dc2626;}.s-card.green .s-val{color:#15803d;}
+    .table-wrap{margin:0 32px 32px;background:#fff;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,0.07);overflow:hidden;}
+    table{width:100%;border-collapse:collapse;}
+    thead tr{background:#1e3a5f;}
+    thead th{padding:12px 14px;text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:rgba(255,255,255,0.75);}
+    thead th:nth-child(3),thead th:nth-child(4){text-align:right;}thead th:nth-child(5){text-align:center;}
+    tfoot tr{background:#f8fafc;border-top:2px solid #1e3a5f;}
+    tfoot td{padding:12px 14px;font-weight:800;font-size:13px;color:#1e3a5f;}
+    tfoot td:nth-child(3),tfoot td:nth-child(4){text-align:right;}
+    .ts{font-size:11px;color:#9ca3af;padding:16px 32px 0;}
+    </style></head><body>
+    <div class="header"><div>&#128176;</div><div><div class="h1" style="font-size:20px;font-weight:800;">Loss Trail</div><div class="sub">All Loss / Lost marked orders — Active + CN Received</div></div></div>
+    <div class="ts">Generated ${new Date().toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} · ${allOrders.length} total orders</div>
+    <div class="summary">
+      <div class="s-card red"><div class="s-label">Active Loss Exposure</div><div class="s-val">${fN(netExposure)}</div><div style="font-size:11px;color:#9ca3af;margin-top:4px;">${orders.length} orders</div></div>
+      <div class="s-card green"><div class="s-label">CN Received (Recovery)</div><div class="s-val">${fN(totalCN)}</div><div style="font-size:11px;color:#9ca3af;margin-top:4px;">${recovered.length} orders</div></div>
+      <div class="s-card blue"><div class="s-label">Total GMV (All)</div><div class="s-val">${fN(totalGMV)}</div><div style="font-size:11px;color:#9ca3af;margin-top:4px;">${allOrders.length} orders</div></div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Order ID</th><th>City</th><th>GMV</th><th>Recovered (CN)</th><th>Status</th></tr></thead>
+      <tbody>${rows||'<tr><td colspan="5" style="padding:24px;text-align:center;color:#9ca3af;">No orders found</td></tr>'}</tbody>
+      <tfoot><tr><td colspan="2" style="color:#9ca3af;font-size:12px;">TOTAL (${allOrders.length} orders)</td><td style="text-align:right;">${fN(totalGMV)}</td><td style="text-align:right;color:#15803d;">${fN(totalCN)}</td><td></td></tr></tfoot>
+    </table></div>
+    </body></html>`;
+    const blob=new Blob([html],{type:'text/html'});
+    const url=URL.createObjectURL(blob);
+    window.open(url,'_blank');
+  }catch(e){hideOv();toast('Failed to load trail: '+e.message,'red');}
+}
+
 async function viewRecoveredOrders(){
   if(!USER?.isAdmin&&!isRA())return;
   setHTML('loss-modal-body','<div class="emp"><div class="emp-i">⏳</div>Loading recovered orders…</div>');
@@ -1894,10 +2027,140 @@ async function viewRecoveredOrders(){
     const d=await fetch(ep).then(r=>r.json());
     if(!d||!d.success){setHTML('loss-modal-body','<div class="emp">Failed.</div>');return;}
     const orders=d.orders||[];$('loss-modal-count','('+orders.length+' recovered)');
-    setHTML('loss-modal-body',`<div style="padding:10px 14px 6px;font-size:12px;font-weight:700;color:var(--green);">${orders.length} orders · Recovered: ${fmtN(orders.reduce((s,o)=>s+(o.recoveredAmount||0),0))}</div>`+(orders.length?orders.map(o=>`<div class="mor" style="cursor:default;"><div class="mor-id">${o.orderId}</div><div class="mor-meta">${o.city} · GMV: ${fmtN(o.gmv||0)} · Recovered: ${fmtN(o.recoveredAmount||0)}${o.recoveryRef?' · Ref: '+o.recoveryRef:''}</div><div class="mor-age" style="background:var(--greenl);color:var(--green);border-color:#A7F3D0;">✓ Done</div></div>`).join(''):'<div class="emp">No recovered orders yet.</div>'));
+    const canRestore=USER?.isAdmin||isRA();
+    setHTML('loss-modal-body',`<div style="padding:10px 14px 6px;font-size:12px;font-weight:700;color:var(--green);">${orders.length} orders · Recovered: ${fmtN(orders.reduce((s,o)=>s+(o.recoveredAmount||0),0))}${canRestore?'<span style="margin-left:12px;font-size:11px;font-weight:500;color:var(--t2);">↩ = Restore to Loss sheet</span>':''}</div>`+(orders.length?orders.map(o=>`<div class="mor" style="cursor:default;"><div class="mor-id">${o.orderId}</div><div class="mor-meta">${o.city} · GMV: ${fmtN(o.gmv||0)} · Recovered: ${fmtN(o.recoveredAmount||0)}${o.recoveryRef?' · Ref: '+o.recoveryRef:''}</div><div style="display:flex;align-items:center;gap:6px;"><div class="mor-age" style="background:var(--greenl);color:var(--green);border-color:#A7F3D0;">✓ Done</div>${canRestore?`<button onclick="restoreRecoveryOrder('${o.orderId}')" style="padding:3px 9px;border-radius:5px;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;" title="Restore to Loss sheet">↩</button>`:''}
+</div></div>`).join(''):'<div class="emp">No recovered orders yet.</div>'));
   }catch(e){setHTML('loss-modal-body','<div class="emp">Error: '+e.message+'</div>');}
 }
 function openLossRecoveryUpload(){$('loss-recovery-file').click();}
+
+/* ── CN Upload Result Popup ───────────────────────────────────────────────── */
+function _showCNUploadResult(p){
+  const {saved=0,failed=0,dupes=0,totalInFile=0,amount=0,freshCount=0}=p;
+  const old=document.getElementById('_cn_res_ov');if(old)old.remove();
+  const ov=document.createElement('div');
+  ov.id='_cn_res_ov';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;';
+  const closeAndRefresh=`document.getElementById('_cn_res_ov').remove();openLossModal();`;
+  ov.innerHTML=`<div style="background:var(--surf);border-radius:16px;padding:28px 30px;min-width:360px;max-width:460px;width:92%;box-shadow:0 8px 40px rgba(0,0,0,0.25);font-family:inherit;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+      <div style="font-size:17px;font-weight:800;color:var(--text);">CN Recovery Upload</div>
+      <button onclick="${closeAndRefresh}" style="border:none;background:var(--surf2);cursor:pointer;font-size:17px;line-height:1;padding:4px 10px;border-radius:7px;color:var(--t2);">✕</button>
+    </div>
+    ${saved>0?`<div style="background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:10px;padding:14px 16px;margin-bottom:10px;">
+      <div style="font-size:12px;font-weight:700;color:#15803d;margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px;">✅ Recovered &amp; Removed from Dashboard</div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;">
+        <span style="font-size:22px;font-weight:800;color:#15803d;">${saved} order${saved>1?'s':''}</span>
+        <span style="font-size:16px;font-weight:700;color:#15803d;">${fmtN(amount)}</span>
+      </div>
+    </div>`:''}
+    ${failed>0?`<div style="background:#fef2f2;border:1.5px solid #fecaca;border-radius:10px;padding:14px 16px;margin-bottom:10px;">
+      <div style="font-size:12px;font-weight:700;color:#dc2626;margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px;">❌ Not Found / Mismatch</div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;">
+        <span style="font-size:18px;font-weight:700;color:#dc2626;">${failed} order${failed>1?'s':''}</span>
+        <span style="font-size:12px;color:#b91c1c;">Not in Loss sheet or already actioned</span>
+      </div>
+    </div>`:''}
+    ${dupes>0?`<div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:10px;padding:14px 16px;margin-bottom:10px;">
+      <div style="font-size:12px;font-weight:700;color:#92400e;margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px;">🔁 Already Uploaded (Skipped)</div>
+      <div style="font-size:18px;font-weight:700;color:#92400e;">${dupes} duplicate${dupes>1?'s':''}</div>
+    </div>`:''}
+    <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--t2);padding:4px 2px 2px;border-top:1px solid var(--border);margin-top:4px;">
+      <span>Total rows in file</span><span style="font-weight:700;color:var(--text);">${totalInFile}</span>
+    </div>
+    <button onclick="${closeAndRefresh}" style="margin-top:18px;width:100%;padding:12px;border-radius:9px;background:var(--green);color:#fff;border:none;font-size:14px;font-weight:700;cursor:pointer;">✓ View Updated Dashboard</button>
+  </div>`;
+  document.body.appendChild(ov);
+}
+
+/* ── Restore a CN Received order back to main Loss sheet ──────────────────── */
+// ============================================================
+// GAS BACKEND CODE — Copy everything below into Apps Script
+// ============================================================
+//
+// 1. getLossOrders — supports view=recovered for CN received trail
+//    Register in doGet:
+//    case 'getLossOrders': return ContentService.createTextOutput(JSON.stringify(getLossOrders(e.parameter))).setMimeType(ContentService.MimeType.JSON);
+//
+// function getLossOrders(params) {
+//   const view = params.view || 'active';
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//
+//   if (view === 'recovered') {
+//     // Returns CN received (recovered) orders from LOSS_CN_RECD sheet
+//     const sheet = ss.getSheetByName('LOSS_CN_RECD'); // <-- adjust sheet name
+//     if (!sheet) return { success: false, error: 'CN sheet not found' };
+//     const data = sheet.getDataRange().getValues();
+//     if (data.length < 2) return { success: true, orders: [] };
+//     const hdr = data[0].map(h => String(h).toLowerCase().trim());
+//     const idx = k => hdr.indexOf(k);
+//     const orders = data.slice(1).map(r => ({
+//       orderId:        String(r[idx('orderid')]   || '').trim(),
+//       city:           String(r[idx('city')]       || '').trim(),
+//       gmv:            Number(r[idx('gmv')]        || 0),
+//       recoveredAmount:Number(r[idx('recoveredamount')] || r[idx('cnamount')] || 0),
+//       recoveryRef:    String(r[idx('recoveryref')] || r[idx('cnref')] || '').trim(),
+//       recoveryStatus: 'Recovered',
+//       uploadedAt:     String(r[idx('uploadedat')] || '').trim()
+//     })).filter(o => o.orderId);
+//     return { success: true, orders };
+//   }
+//
+//   // Default: active loss orders from LOSS_ORDERS sheet
+//   const sheet = ss.getSheetByName('LOSS_ORDERS'); // <-- adjust sheet name
+//   if (!sheet) return { success: false, error: 'Loss sheet not found' };
+//   const data = sheet.getDataRange().getValues();
+//   if (data.length < 2) return { success: true, orders: [], lossTotal: 0 };
+//   const hdr = data[0].map(h => String(h).toLowerCase().trim());
+//   const idx = k => hdr.indexOf(k);
+//   const orders = data.slice(1).map(r => ({
+//     orderId:       String(r[idx('orderid')]    || '').trim(),
+//     city:          String(r[idx('city')]        || '').trim(),
+//     gmv:           Number(r[idx('gmv')]         || 0),
+//     currentAction: String(r[idx('currentaction')] || '').trim(),
+//     recoveryStatus:String(r[idx('recoverystatus')] || 'Pending').trim(),
+//     recoveredAmount:Number(r[idx('recoveredamount')] || 0)
+//   })).filter(o => o.orderId);
+//   const lossTotal = orders.reduce((s, o) => s + (o.gmv || 0), 0);
+//   return { success: true, orders, lossTotal };
+// }
+//
+// ============================================================
+// 2. restoreRecovery — register in doPost:
+// case 'restoreRecovery': return ContentService.createTextOutput(JSON.stringify(restoreRecovery(JSON.parse(e.postData.contents)))).setMimeType(ContentService.MimeType.JSON);
+//
+// function restoreRecovery(data) {
+//   const orderId = String(data.orderId || '').trim();
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const cnSheet = ss.getSheetByName('LOSS_CN_RECD'); // <-- adjust sheet name
+//   const lossSheet = ss.getSheetByName('LOSS_ORDERS'); // <-- adjust sheet name
+//   if (!orderId) return { success: false, error: 'No orderId' };
+//   const cnData = cnSheet.getDataRange().getValues();
+//   const hdr = cnData[0].map(h => String(h).toLowerCase().trim());
+//   const oidx = hdr.indexOf('orderid');
+//   const rowIdx = cnData.findIndex((r, i) => i > 0 && String(r[oidx]).trim() === orderId);
+//   if (rowIdx < 0) return { success: false, error: 'Order not found in CN records' };
+//   cnSheet.deleteRow(rowIdx + 1); // +1 because Sheets rows are 1-indexed
+//   // Optionally: update recoveryStatus in lossSheet back to 'Pending'
+//   const lossData = lossSheet.getDataRange().getValues();
+//   const lHdr = lossData[0].map(h => String(h).toLowerCase().trim());
+//   const lOidx = lHdr.indexOf('orderid'); const lStatIdx = lHdr.indexOf('recoverystatus');
+//   const lRow = lossData.findIndex((r, i) => i > 0 && String(r[lOidx]).trim() === orderId);
+//   if (lRow > 0 && lStatIdx >= 0) lossSheet.getRange(lRow + 1, lStatIdx + 1).setValue('Pending');
+//   return { success: true, orderId };
+// }
+async function restoreRecoveryOrder(orderId){
+  if(!USER?.isAdmin&&!isRA())return;
+  if(!confirm('Restore order '+orderId+' back to Loss sheet?\n\nThis will undo the CN recovery upload for this order and add it back to active loss orders.'))return;
+  showOv('Restoring…','Moving '+orderId+' back to Loss sheet');
+  try{
+    const res=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},
+      body:JSON.stringify({action:'restoreRecovery',email:USER?.email||'',orderId})}).then(r=>r.json());
+    hideOv();
+    if(res.success){toast('Order '+orderId+' restored to Loss sheet','green');viewRecoveredOrders();}
+    else{toast(res.error||'Restore failed — check if GAS restoreRecovery function is deployed','red');}
+  }catch(e){hideOv();toast('Network error: '+e.message,'red');}
+}
 
 /* ── CN / COD Collected closure upload (admin-only) ─────────────────────── */
 let _cnClosureType='CN Received';
@@ -1909,17 +2172,17 @@ function openCNClosureUpload(type){
 
 async function handleCNClosureUpload(inp){
   const file=inp.files[0];if(!file)return;
-  showOv('Parsing '+_cnClosureType+' file…','Reading Excel');
+  // Parse locally — no overlay needed, this is fast (client-side)
   const ab=await file.arrayBuffer();
   const wb=XLSX.read(ab,{type:'array'});
   const sh=wb.Sheets[wb.SheetNames[0]];
   const rows=XLSX.utils.sheet_to_json(sh,{header:1,raw:true,defval:''});
-  if(rows.length<2){hideOv();toast('File is empty','red');inp.value='';return;}
+  if(rows.length<2){toast('File is empty','red');inp.value='';return;}
 
   const hdr=rows[0].map(h=>String(h||'').toLowerCase().trim());
   const oi=hdr.findIndex(h=>h.includes('order'));
   const ci=hdr.findIndex(h=>h.includes('cn')||h.includes('consignment'));
-  if(oi<0){hideOv();toast('Cannot find Order ID column','red');inp.value='';return;}
+  if(oi<0){toast('Cannot find Order ID column','red');inp.value='';return;}
 
   const uploadRows=rows.slice(1)
     .filter(r=>String(r[oi]||'').trim())
@@ -1928,32 +2191,367 @@ async function handleCNClosureUpload(inp){
       cnNumber:ci>=0?String(r[ci]||'').trim():''
     }));
 
-  hideOv();
   if(!uploadRows.length){toast('No data rows found','amber');inp.value='';return;}
 
-  if(!confirm('Mark '+uploadRows.length+' orders as closed via '+_cnClosureType+'?\nThis will remove them from the dashboard.'))
+  // Confirm — clearly show which closureType was selected to avoid wrong-button uploads
+  if(!confirm(_cnClosureType+' closure — mark '+uploadRows.length+' orders as closed?\nType selected: '+_cnClosureType+'\nThis will remove them from the dashboard.'))
     {inp.value='';return;}
 
-  showOv('Uploading '+_cnClosureType+' closure…','Saving to backend ('+uploadRows.length+' orders)');
+  // Background pill — dashboard stays usable while GAS processes
+  showBgUpload(_cnClosureType+' upload in progress…',uploadRows.length+' orders · do not close tab');
   try{
     const res=await fetch(API,{
       method:'POST',
       headers:{'Content-Type':'text/plain;charset=UTF-8'},
       body:JSON.stringify({action:'cnClosureUpload',email:USER?.email||'',closureType:_cnClosureType,rows:uploadRows})
     }).then(r=>r.json());
-    hideOv();
+    hideBgUpload();
     if(res.success){
-      const msg=res.saved+' orders archived to "'+_cnClosureType+'" tab'+(res.failed?' · '+res.failed+' IDs not found':'');
-      toast(msg,'green');
+      _showCNResult(res,_cnClosureType);
       localStorage.removeItem(LC_KEY);
-      setTimeout(()=>{loadSummary();loadOrders();},1500);
+      setTimeout(()=>{loadSummary();},1500);
       if(!$('cr-modal').classList.contains('hide'))openCRModal();
-      if(res.sheetUrl)console.log('Archive sheet:',res.sheetUrl);
     } else {
       toast(res.error||'Upload failed','red');
     }
-  }catch(e){hideOv();toast('Network error: '+e.message,'red');}
+  }catch(e){hideBgUpload();toast('Network error: '+e.message,'red');}
   inp.value='';
+}
+
+/* CN closure result modal — 3-part breakdown */
+let _cnLastAutoSweptIds=[];
+function _showCNResult(res,closureType){
+  $('cn-result-title','Upload Complete · '+closureType);
+  const rows=[];
+  // Row 1: Matched + archived
+  rows.push(`<div class="cr-row">
+    <div class="cr-icon" style="background:var(--greenl);color:var(--green);">✓</div>
+    <div class="cr-info">
+      <div class="cr-label">Matched &amp; Removed from Dashboard</div>
+      <div class="cr-val" style="color:var(--green);">${res.saved}</div>
+      <div class="cr-sub">Archived to "${closureType}" tab in ORDERS_BACKUP_RTO</div>
+    </div>
+  </div>`);
+  // Row 2: Not found in DB
+  rows.push(`<div class="cr-row">
+    <div class="cr-icon" style="background:${res.failed?'var(--amberl)':'var(--surf2)'};color:${res.failed?'var(--amber)':'var(--t3)'};">${res.failed?'⚠':'—'}</div>
+    <div class="cr-info">
+      <div class="cr-label">IDs in File — Not Found in Database</div>
+      <div class="cr-val" style="color:${res.failed?'var(--amber)':'var(--t3)'};">${res.failed}</div>
+      <div class="cr-sub">${res.failed?'These order IDs were in the uploaded file but not in active RTO Data':'All uploaded IDs found in database'}</div>
+      ${res.failed&&res.notFound?.length?`<button class="cr-dl" onclick="_dlIdList(window._cnNotFoundIds,'not_found_ids')">&#11015; Download not-found IDs</button>`:''}
+    </div>
+  </div>`);
+  // Row 3: CN Received in DB but NOT in upload file
+  const autoCount=res.cnAutoSwept||0;
+  rows.push(`<div class="cr-row">
+    <div class="cr-icon" style="background:${autoCount?'var(--purplel)':'var(--surf2)'};color:${autoCount?'var(--purple)':'var(--t3)'};">${autoCount?'⟳':'—'}</div>
+    <div class="cr-info">
+      <div class="cr-label">CN Received in System — Not Validated via Upload</div>
+      <div class="cr-val" style="color:${autoCount?'var(--purple)':'var(--t3)'};">${autoCount}</div>
+      <div class="cr-sub">${autoCount?'These had "CN Received" action/update in RTO Data but were not in your uploaded file — auto-swept':'No unvalidated CN Received orders found'}</div>
+      ${autoCount?`<button class="cr-dl" onclick="_dlIdList(window._cnLastAutoSweptIds,'cn_auto_swept_ids')">&#11015; Download auto-swept IDs</button>`:''}
+    </div>
+  </div>`);
+  // SRN closed (informational, combined with cnAutoSwept in srnSwept)
+  const srnOnly=(res.srnSwept||0)-(autoCount||0);
+  if(srnOnly>0){
+    rows.push(`<div class="cr-row">
+      <div class="cr-icon" style="background:var(--bluel);color:var(--blue);">✓</div>
+      <div class="cr-info">
+        <div class="cr-label">SRN Closed — Auto Swept</div>
+        <div class="cr-val" style="color:var(--blue);">${srnOnly}</div>
+        <div class="cr-sub">Orders with SRN Completed/SRN Closed status removed in same pass</div>
+      </div>
+    </div>`);
+  }
+  window._cnNotFoundIds=res.notFound||[];
+  window._cnLastAutoSweptIds=res.cnAutoSweptIds||[];
+  setHTML('cn-result-body',rows.join(''));
+  const lnk=$('cn-result-sheet-link');
+  if(res.sheetUrl){lnk.href=res.sheetUrl;lnk.style.display='';}else{lnk.style.display='none';}
+  $('cn-result-modal').classList.remove('hide');
+}
+
+/* Download a plain list of order IDs as a one-column Excel */
+function _dlIdList(ids,filename){
+  if(!ids||!ids.length){toast('No IDs to download','amber');return;}
+  const wb=XLSX.utils.book_new();
+  const ws=XLSX.utils.aoa_to_sheet([['Order ID'],...ids.map(id=>[id])]);
+  XLSX.utils.book_append_sheet(wb,ws,'Orders');
+  XLSX.writeFile(wb,(filename||'ids')+'_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+
+/* ── Generate Report ─────────────────────────────────────── */
+async function generateReport(){
+  if(!SUM||!SUM.kpi){toast('Dashboard data not loaded yet — please wait a moment','amber');return;}
+  const btn=document.getElementById('report-btn');
+  if(btn){btn.disabled=true;btn.textContent='⏳ Building…';}
+  try{
+    const k=SUM.kpi;
+    const today=new Date().toISOString().slice(0,10); // YYYY-MM-DD in UTC (fine for IST daytime)
+
+    // ── 1. Today's new orders: use date range filter (fFrom/fTo = today) ──
+    let newToday=0,updatedToday=0;
+    try{
+      const ep=API+'?action=getOrders&email='+encodeURIComponent(USER?.email||'')
+        +'&ps=5000&page=1&fFrom='+today+'&fTo='+today+_cq();
+      const res=await fetch(ep);const d=await res.json();
+      const all=d.orders||[];
+      newToday=d.total||all.length; // all orders with cancelledDate = today
+      updatedToday=all.filter(o=>o.actionDate&&o.actionDate.slice(0,10)===today).length;
+    }catch(e){}
+
+    // ── 2. Loss numbers + CN Received (uploaded recovery) ──
+    let lossGross=k.lossTotal||0;
+    // same validity check as dashboard: net is valid only if 0 < net <= gross
+    let lossNet=(k.lossNetAmount>0&&k.lossNetAmount<=lossGross)?k.lossNetAmount:lossGross;
+    let cnRecdCount=0, cnRecdAmt=0;
+    try{
+      const [res2, resCN] = await Promise.all([
+        fetch(API+'?action=getLossOrders&email='+encodeURIComponent(USER?.email||'')+_cq()),
+        fetch(API+'?action=getLossOrders&email='+encodeURIComponent(USER?.email||'')+'&view=recovered')
+      ]);
+      const ld=await res2.json();
+      if(ld&&ld.success&&ld.lossTotal!==undefined){
+        lossGross=ld.lossTotal||0;
+        lossNet=(ld.lossNetAmount>0&&ld.lossNetAmount<=lossGross)?ld.lossNetAmount:lossGross;
+      }
+      const cnData=await resCN.json();
+      if(cnData&&cnData.success&&Array.isArray(cnData.orders)&&cnData.orders.length){
+        cnRecdCount=cnData.orders.length;
+        cnRecdAmt=cnData.orders.reduce((s,o)=>s+(o.recoveredAmount||0),0);
+      }
+    }catch(e){}
+
+    const now=new Date();
+    const dtFmt=d=>new Date(d).toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true});
+    const genTime=dtFmt(now);
+    const asOfTime=SUM.asOf?dtFmt(new Date(SUM.asOf)):'—';
+
+    const total=k.totalRTO||0;
+    const pct=n=>total?Math.round(n/total*100):0;
+    // Avg ageing estimate: 0-2d → 1d avg, 2-5d → 3.5d, 5d+ → 7d
+    const avgAge=total?((((k.pending||0)*1)+((k.moreThan2||0)*3.5)+((k.highAgeing||0)*7))/total).toFixed(1):'—';
+    const f=fmtN;
+
+    // Note: recoveredAmount from backend is cumulative all-time (different scope than lossTotal)
+    // so recovery % is not shown — only gross and net loss are displayed
+
+    const html=`<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>RTO Daily Operations Report — ${today}</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:'Segoe UI',Arial,sans-serif;background:#fff;color:#1a1a2e;font-size:13px;}
+  .page{max-width:760px;margin:0 auto;padding:32px 36px;}
+
+  /* Header */
+  .hdr{border-bottom:3px solid #1e3a5f;padding-bottom:16px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:flex-end;}
+  .hdr-left .org{font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#64748b;margin-bottom:4px;}
+  .hdr-left .doc-title{font-size:20px;font-weight:700;color:#1e3a5f;line-height:1.2;}
+  .hdr-left .doc-sub{font-size:11px;color:#64748b;margin-top:3px;}
+  .hdr-right{text-align:right;}
+  .hdr-right .date-box{background:#1e3a5f;color:#fff;padding:6px 14px;border-radius:4px;font-size:11px;font-weight:600;letter-spacing:.3px;}
+  .hdr-right .asof{font-size:10px;color:#94a3b8;margin-top:5px;}
+
+  /* Executive Summary */
+  .exec{background:#f8fafc;border-left:4px solid #1e3a5f;padding:12px 16px;margin-bottom:22px;border-radius:0 6px 6px 0;}
+  .exec-label{font-size:9.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#64748b;margin-bottom:6px;}
+  .exec p{font-size:12.5px;line-height:1.75;color:#334155;}
+  .exec strong{color:#1e3a5f;font-weight:700;}
+
+  /* Section heading */
+  .sec-head{font-size:9px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#94a3b8;margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid #e2e8f0;}
+
+  /* KPI row */
+  .kpi-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
+  .kpi-box{border:1px solid #e2e8f0;border-radius:6px;padding:14px 16px;}
+  .kpi-label{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.7px;color:#64748b;margin-bottom:6px;}
+  .kpi-val{font-size:28px;font-weight:700;color:#1e3a5f;line-height:1;}
+  .kpi-sub{font-size:11px;color:#64748b;margin-top:3px;}
+
+  /* Data table */
+  table{width:100%;border-collapse:collapse;margin-bottom:14px;font-size:12px;}
+  th{background:#f1f5f9;text-align:left;padding:7px 10px;font-size:9.5px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:#475569;border-bottom:1px solid #cbd5e1;}
+  th:last-child,td:last-child{text-align:right;}
+  td{padding:8px 10px;border-bottom:1px solid #f1f5f9;color:#334155;vertical-align:middle;}
+  tr:last-child td{border-bottom:none;}
+  .tag{display:inline-block;padding:2px 7px;border-radius:3px;font-size:10px;font-weight:700;letter-spacing:.3px;}
+  .tag-g{background:#dcfce7;color:#15803d;}
+  .tag-a{background:#fef9c3;color:#a16207;}
+  .tag-r{background:#fee2e2;color:#dc2626;}
+  .tag-b{background:#eff6ff;color:#1d4ed8;}
+  .bold{font-weight:700;color:#1e3a5f;}
+  .red{color:#dc2626;font-weight:700;}
+
+  /* Footer */
+  .ftr{margin-top:28px;padding-top:12px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;}
+  .ftr-left{font-size:10px;color:#94a3b8;}
+  .ftr-right{font-size:10px;color:#94a3b8;text-align:right;}
+
+  /* Confidential banner */
+  .conf{text-align:center;font-size:9px;letter-spacing:1px;text-transform:uppercase;color:#cbd5e1;margin-bottom:10px;}
+
+  @media print{
+    body{background:#fff;}
+    .page{padding:20px 24px;}
+    .hdr,.exec,.kpi-box{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  }
+</style></head>
+<body>
+<div class="page">
+
+  <div class="conf">Internal Use Only &nbsp;·&nbsp; 1mg Logistics &amp; Operations</div>
+
+  <div class="hdr">
+    <div class="hdr-left">
+      <div class="org">1mg Technologies · RTO Operations</div>
+      <div class="doc-title">Daily Operations Report</div>
+      <div class="doc-sub">Return-to-Origin (RTO) Status Summary — PAN India</div>
+    </div>
+    <div class="hdr-right">
+      <div class="date-box">Report Date: ${today}</div>
+      <div class="asof">Data refreshed: ${asOfTime}</div>
+    </div>
+  </div>
+
+  <div class="exec">
+    <div class="exec-label">Executive Summary</div>
+    <p>As of this report, there are <strong>${total.toLocaleString('en-IN')} active RTO orders</strong> pending across all cities, with a total GMV of <strong>${f(k.totalAmount||0)}</strong>.
+    ${newToday>0?`<strong>${newToday} new RTO orders</strong> were initiated today.`:'No new RTO orders were recorded today.'}
+    ${updatedToday>0?`<strong>${updatedToday} orders</strong> received an action update today.`:'No action updates were logged today.'}
+    Average order aging stands at <strong>${avgAge} days</strong>.${(k.highAgeing||0)>0?` <strong>${k.highAgeing.toLocaleString('en-IN')} orders have exceeded 5 days</strong> and require immediate follow-up.`:''}
+    ${lossNet>0?`Net active loss exposure is <strong>${f(lossNet)}</strong>.`:''}</p>
+  </div>
+
+  <div class="sec-head">1. Volume Overview</div>
+  <div class="kpi-row">
+    <div class="kpi-box">
+      <div class="kpi-label">Total Active RTO Orders</div>
+      <div class="kpi-val">${total.toLocaleString('en-IN')}</div>
+      <div class="kpi-sub">PAN India &nbsp;·&nbsp; GMV: ${f(k.totalAmount||0)}</div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-label">Today's Activity (${today})</div>
+      <div class="kpi-val">${newToday}</div>
+      <div class="kpi-sub">New orders &nbsp;·&nbsp; ${updatedToday} updated</div>
+    </div>
+  </div>
+
+  <div class="sec-head">2. Order Status Breakdown</div>
+  <table>
+    <thead><tr><th>Status</th><th>Description</th><th>Orders</th><th>Share</th><th>GMV Value</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><span class="tag tag-g">SRN Completed</span></td>
+        <td style="color:#64748b;font-size:11px;">Return process completed</td>
+        <td class="bold">${(k.srnCompleted||0).toLocaleString('en-IN')}</td>
+        <td>${pct(k.srnCompleted||0)}%</td>
+        <td>${f(k.srnAmt||0)}</td>
+      </tr>
+      <tr>
+        <td><span class="tag tag-b">Closure Remarks</span></td>
+        <td style="color:#64748b;font-size:11px;">CR filed, SRN awaited (${k.srnPendingCR||0} pending)</td>
+        <td class="bold">${(k.closureRemarks||0).toLocaleString('en-IN')}</td>
+        <td>${pct(k.closureRemarks||0)}%</td>
+        <td>${f(k.crAmt||0)}</td>
+      </tr>
+      <tr>
+        <td><span class="tag tag-a">Action Pending</span></td>
+        <td style="color:#64748b;font-size:11px;">Requires team action/update</td>
+        <td class="bold">${(k.actionPending||0).toLocaleString('en-IN')}</td>
+        <td>${pct(k.actionPending||0)}%</td>
+        <td>${f(k.apAmt||0)}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="sec-head">3. Ageing Analysis</div>
+  <table>
+    <thead><tr><th>Ageing Bucket</th><th>Orders</th><th>Share</th><th>GMV Value</th><th>Priority</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>0 – 2 Days</td>
+        <td class="bold">${(k.pending||0).toLocaleString('en-IN')}</td>
+        <td>${pct(k.pending||0)}%</td>
+        <td>${f(k.pendingAmt||0)}</td>
+        <td><span class="tag tag-g">Normal</span></td>
+      </tr>
+      <tr>
+        <td>3 – 5 Days</td>
+        <td class="bold">${(k.moreThan2||0).toLocaleString('en-IN')}</td>
+        <td>${pct(k.moreThan2||0)}%</td>
+        <td>${f(k.moreThan2Amt||0)}</td>
+        <td><span class="tag tag-a">Follow Up</span></td>
+      </tr>
+      <tr>
+        <td>5+ Days (High Ageing)</td>
+        <td class="bold red">${(k.highAgeing||0).toLocaleString('en-IN')}</td>
+        <td>${pct(k.highAgeing||0)}%</td>
+        <td>${f(k.highAgeingAmt||0)}</td>
+        <td><span class="tag tag-r">Urgent</span></td>
+      </tr>
+      <tr style="background:#f8fafc;">
+        <td style="font-weight:700;color:#1e3a5f;">Average Aging</td>
+        <td colspan="4" style="font-weight:700;color:#7c3aed;">${avgAge} days</td>
+      </tr>
+    </tbody>
+  </table>
+
+  ${lossGross>0||cnRecdCount>0?`
+  <div class="sec-head">4. Loss &amp; Exposure</div>
+  <table>
+    <thead><tr><th>Metric</th><th>Orders</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr style="background:#fef2f2;"><td style="font-weight:700;color:#1e3a5f;">Active Loss Exposure (GMV)</td><td style="font-weight:700;">—</td><td class="red" style="font-size:14px;font-weight:700;">${f(lossGross)}</td></tr>
+      ${cnRecdCount>0?`<tr><td style="color:#15803d;font-weight:600;">CN Received (Pending Removal)</td><td style="color:#15803d;font-weight:700;">${cnRecdCount}</td><td style="color:#15803d;font-weight:700;">−${f(cnRecdAmt)}</td></tr>`:''}
+    </tbody>
+  </table>`:''}
+
+  <div class="ftr">
+    <div class="ftr-left">Generated automatically · 1mg RTO Operations Dashboard<br>Report generated: ${genTime}</div>
+    <div class="ftr-right">For internal use only<br>Refer to RTO Action &amp; Update Mapping for definitions</div>
+  </div>
+
+</div>
+</body></html>`;
+
+    // Use hidden iframe — avoids popup blocker entirely
+    const old=document.getElementById('_rpt_frame');if(old)old.remove();
+    const fr=document.createElement('iframe');
+    fr.id='_rpt_frame';
+    fr.style.cssText='position:fixed;top:-9999px;left:-9999px;width:820px;height:950px;border:none;';
+    document.body.appendChild(fr);
+    fr.contentDocument.open();fr.contentDocument.write(html);fr.contentDocument.close();
+    setTimeout(()=>{
+      try{fr.contentWindow.focus();fr.contentWindow.print();}catch(e){}
+      setTimeout(()=>{if(fr.parentNode)fr.parentNode.removeChild(fr);},3000);
+    },600);
+  }catch(e){
+    console.error(e);toast('Could not generate report — check console','red');
+  }finally{
+    if(btn){btn.disabled=false;btn.textContent='📊 Generate Report';}
+  }
+}
+
+/* Always-visible admin button: download orders currently in dashboard with CN Received action */
+function downloadUnvalidatedCN(){
+  if(!ORDERS||!ORDERS.length){toast('No orders loaded','amber');return;}
+  const unvalidated=ORDERS.filter(o=>{
+    const upd=String(o.update||'').trim().toLowerCase();
+    const act=String(o.action||'').trim().toLowerCase();
+    return upd==='cn received'||(act==='cn received'&&!upd);
+  });
+  if(!unvalidated.length){toast('No unvalidated CN Received orders in dashboard','green');return;}
+  // Build Excel with key columns
+  const cols=['orderId','city','store','action','update','srnStatus','ageing','partner'];
+  const hdr=cols.map(c=>c.charAt(0).toUpperCase()+c.slice(1));
+  const rows=unvalidated.map(o=>cols.map(c=>o[c]||''));
+  const wb=XLSX.utils.book_new();
+  const ws=XLSX.utils.aoa_to_sheet([hdr,...rows]);
+  XLSX.utils.book_append_sheet(wb,ws,'Unvalidated CN');
+  XLSX.writeFile(wb,'unvalidated_cn_received_'+new Date().toISOString().slice(0,10)+'.xlsx');
+  toast(unvalidated.length+' unvalidated CN Received orders downloaded','blue');
 }
 
 async function handleLossRecovery(inp){
@@ -1972,12 +2570,37 @@ async function handleLossRecovery(inp){
   const missingRef=recoveryRows.filter(r=>!r.recoveryRef);
   if(missingAmt.length){toast('Amount Recovered missing or zero in '+missingAmt.length+' row(s)','red');inp.value='';return;}
   if(missingRef.length){toast('Ref Number missing in '+missingRef.length+' row(s)','red');inp.value='';return;}
-  showOv('Uploading recovery data…','Saving to backend');
+  // ── Dedup: fetch already-uploaded orderIds before saving ──
+  showOv('Checking for duplicates…','Fetching existing records');
+  let alreadyIds=new Set();
   try{
-    const res=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action:'lossRecoveryUpload',email:USER?.email||'',rows:recoveryRows})}).then(r=>r.json());
+    const ex=await fetch(API+'?action=getLossOrders&email='+encodeURIComponent(USER?.email||'')+'&view=recovered'+_cq()).then(r=>r.json());
+    (ex.orders||[]).forEach(o=>{if(o.orderId)alreadyIds.add(String(o.orderId).trim());});
+  }catch(e){}
+  const dupes=recoveryRows.filter(r=>alreadyIds.has(r.orderId));
+  const fresh=recoveryRows.filter(r=>!alreadyIds.has(r.orderId));
+  if(dupes.length&&!fresh.length){
+    hideOv();toast('All '+dupes.length+' orders already uploaded — no new records to save','amber');inp.value='';return;
+  }
+  if(dupes.length){
+    toast(dupes.length+' duplicate(s) skipped: '+dupes.slice(0,3).map(r=>r.orderId).join(', ')+(dupes.length>3?' …':''),'amber');
+  }
+  const freshAmt=fresh.reduce((s,r)=>s+(r.recoveredAmount||0),0);
+  showOv('Uploading recovery data…','Saving '+fresh.length+' new records');
+  try{
+    const res=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({action:'lossRecoveryUpload',email:USER?.email||'',rows:fresh})}).then(r=>r.json());
     hideOv();
-    if(res.success){toast(res.saved+' recovery records saved'+(res.failed?' · '+res.failed+' failed':''),'green');localStorage.removeItem(LC_KEY);openLossModal();}
-    else{toast(res.error||'Upload failed','red');}
+    if(res.success){
+      localStorage.removeItem(LC_KEY);
+      _showCNUploadResult({
+        saved:res.saved||0,
+        failed:res.failed||(fresh.length-(res.saved||0)),
+        dupes:dupes.length,
+        totalInFile:recoveryRows.length,
+        amount:freshAmt,
+        freshCount:fresh.length
+      });
+    }else{toast(res.error||'Upload failed','red');}
   }catch(e){hideOv();toast('Network error: '+e.message,'red');}
   inp.value='';
 }
